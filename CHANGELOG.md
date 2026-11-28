@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.5] - 2026-11-28
+
+### Breaking Changes
+- **Pelanggan HTTP Custom <= 8.0.22 (dan klien `dnstt-client` lama) akan terputus** setelah pembaruan ini karena server SlowDNS diganti total ke protokol ePro (`hc-release/2:` / `hcauth`). Pelanggan wajib memperbarui aplikasi ke **HTTP Custom 8.1.5**. Jalur rollback per box tersedia dari direktori backup otomatis `/root/backup-dnstt-pre-epro-<timestamp>/`.
+
+### Added
+- **SlowDNS ePro multi-instance (SSH, vmess, vless, trojan)** berbasis `/etc/slowdns/routes.conf`: instance base (`dnstt-server.service`, port `5300` -> `127.0.0.1:22`) serta instance prefix `dnstt-server-<prefix>.service` (`vm.` port `5301` -> `10002`, `vl.` port `5302` -> `10001`, `tr.` port `5303` -> `10003`, prefix tambahan mulai `5304`) memakai biner `/etc/slowdns/dnstt-server`, key `/etc/slowdns/server.key`, dan `-record-type auto` yang sama.
+- **Pemilah QNAME wire-format di iptables NAT `PREROUTING`**: rule `-m string --algo bm --icase --hex-string` dengan comment `zidstore-epro-<prefix>` disisipkan sebelum rule base `REDIRECT 53 -> 5300` lalu disimpan ke `/etc/iptables/rules.v4`.
+- **Helper bersama `/usr/local/bin/slowdns-epro-sync`**: dipasang installer untuk membaca/memvalidasi `routes.conf`, menulis/membandingkan (`cmp -s`) unit systemd, membersihkan unit prefix usang (hanya Description ePro), mengelola rule QNAME secara idempoten, `daemon-reload`, `enable`, dan me-restart hanya unit yang berubah atau tidak aktif. Dipakai bersama oleh installer (`zidstoretunnel.sh`), `menusetting` (`change_ns` & `toggle_slowdns`), dan `backuprestore`.
+
+### Changed
+- SlowDNS diganti total dari biner `dnstt` ke biner resmi SlowDNS ePro (`slowdns-epro.linux.amd64`) untuk mendukung HTTP Custom 8.1.5. Nama service base `dnstt-server`, path `/etc/slowdns/`, keypair `server.key`/`server.pub`, `/etc/slowdns/domain`, dan format `/etc/slowdns/routes.conf` (`<domain> <host:port>`) dipertahankan; jika `routes.conf` belum ada, installer/menu membuat 4 rute default (`base`, `vm.`, `vl.`, `tr.`).
+- Urutan penentuan domain pada installer: `/etc/slowdns/routes.conf` -> `/etc/slowdns/domain` -> token domain sebelum `127.0.0.1:22` di `ExecStart` unit -> env `DNSTT_DOMAIN` -> API.
+- Saat migrasi dari biner lama (SHA256 berbeda dari manifest ePro), installer otomatis membuat backup biner, unit, `routes.conf`, `domain`, dan kunci ke `/root/backup-dnstt-pre-epro-<timestamp>/`, menghentikan seluruh unit `dnstt-server*` aktif (dengan pemulihan otomatis bila `install` gagal), lalu memasang biner ePro mode 755.
+- Verifikasi akhir `DNSTTVERIFY` kini memeriksa seluruh unit `dnstt-server*` (base + prefix) yang enabled harus aktif, dan tetap toleran terhadap unit yang disabled.
+- `backuprestore` kini menghentikan dan menjalankan/menyinkronkan kembali seluruh unit `dnstt-server*` (base + prefix) saat restore agar tidak terjadi text-file-busy maupun unit yatim.
+- `scripts/gen_checksums.sh` menambahkan `slowdns-epro.linux.amd64` ke daftar fodder sambil mempertahankan entri lama `dnstt-server.linux.amd64` dan `dnstt-client.linux.amd64` untuk installer lama.
+- Versi dinaikkan ke `1.0.5` (`zidstoretunnel.sh`, `VERSION`, serta label `V1.0.5 LTS` pada `menu` dan `ft`).
+
+### Removed
+- Unduhan dan instalasi `dnstt-client` dihapus dari installer (`zidstoretunnel.sh`) dan `menusetting` (`unduh_dnstt` & cek aktivasi `toggle_slowdns`).
+
+### Fixed
+- Urutan unduh-verifikasi SlowDNS diperbaiki: biner ePro diunduh ke berkas sementara dan diverifikasi SHA256 (`verify_sha256`) sebelum menimpa `/etc/slowdns/dnstt-server`, sehingga kegagalan checksum tidak lagi menimpa biner eksisting.
+- Parser domain dari `ExecStart` unit diperbaiki untuk mengambil token tepat sebelum `127.0.0.1:22` (menghindari kesalahan regex lama menangkap flag `-record-type`).
+- Guard restart dan idempotensi: bila SHA256 biner eksisting sudah cocok manifest ePro, unduh dan backup dilewati; helper `slowdns-epro-sync` hanya memperbarui rule/unit yang berubah dan hanya me-restart unit yang berubah atau tidak aktif.
+
 ## [1.0.4] - 2026-11-04
 
 ### Added
