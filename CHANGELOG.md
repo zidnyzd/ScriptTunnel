@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.6] - 2026-12-10
+
+### Changed
+- **Loader `build.sh` bebas `E2BIG` & eksposur `cmdline`**: mengganti eksekusi payload `bash -c "${__<RAND>}" -- "$@"` menjadi `bash <(printf '%s\n' "${__<RAND>}") "$@"` agar sumber skrip tidak masuk `argv` (menghindari batas `MAX_ARG_STRLEN` 131.072 byte sekaligus mencegah `/proc/<pid>/cmdline` memuat `/root/acme_serve.py`), sambil mempertahankan forwarding `"$@"` dan `stdin` terminal.
+- **Penerbitan ACME terpadu via `--webroot`**: Let's Encrypt (maksimal 2 percobaan, `timeout 120s`, `--force` sejak percobaan pertama karena acme.sh 3.x menolak `--keylength ec-256` tanpa flag tersebut, retry `--force` bila exit code `2` untuk cert ≤30 hari) dan fallback ZeroSSL (1 percobaan, `timeout 180s`) kini sama-sama memakai `--webroot /var/www/acme`, `--home /root/.acme.sh`, `--pre-hook "/root/acme_zs_env.sh start"`, dan `--post-hook "/root/acme_zs_env.sh stop"`.
+- **Versi dinaikkan ke `1.0.6`**: memperbarui `zidstoretunnel.sh` (`ZIDSTORE_VERSION`), `VERSION`, serta tampilan label `V1.0.6 LTS` pada `menu` dan `ft`.
+
+### Fixed
+- **Self-kill `pkill -f` pada pre-hook/post-hook ACME**: menghapus seluruh pemanggilan `pkill -f "/root/acme_serve.py"` dari `/root/acme_zs_env.sh` yang sebelumnya mengirim `SIGTERM` ke proses installer sendiri.
+- **Helper webroot HTTP-01 terawasi (`/root/acme_serve.py` & `/root/acme_zs_env.sh`)**: berjalan sebagai unit transien `systemd-run` (`zidstore-acme-http.service`, `RuntimeMaxSec=300`) dengan fallback PID file tervalidasi `/proc/<pid>/cmdline`, menunggu port 80 kosong hingga 5 detik setelah stop `haproxy`/`nginx`, memeriksa token healthcheck di `/.well-known/acme-challenge/.zidstore-healthcheck`, gagal cepat `exit 1` beserta dump `ss -tlnp` / status unit bila tidak siap, melayani hanya `GET`/`HEAD` di path challenge (dual-stack `::` dengan fallback IPv4), serta memastikan stop/restore layanan di semua jalur (termasuk setelah `timeout` dan di `trap_exit`).
+- **Penyembuhan helper saat `--upgrade`**: `/root/acme_serve.py` dan `/root/acme_zs_env.sh` kini selalu ditulis ulang sebelum guard `_cert_skip`, sehingga box lama dengan cert valid ikut terbebas dari `pkill -f` saat renewal cron.
+- **Observabilitas log & pemulihan cert**: output `acme.sh` dan server validasi disimpan persisten ke `/root/acme-letsencrypt.log`, `/root/acme-zerossl.log`, `/root/acme-l80.log` (serta `/root/acme-l80-access.log` dan `/root/acme-upgrade.log`); deteksi gagal pre-hook hanya memeriksa byte log percobaan aktif; exit code `2` dari `acme.sh --issue` langsung ditangani dengan `--installcert` bila sertifikat sudah tersedia di `/root/.acme.sh/<domain>_ecc`; `/etc/haproxy/yha.pem` dibangun secara atomik (`.tmp` lalu `mv`) dengan ownership `www-data:www-data`; dan installer berhenti lewat `fail` (menyebut ketiga log) bila tidak ada cert valid setelah semua upaya.
+- **Status telemetri `trap_exit` & penanganan sinyal**: menginisialisasi `INSTALL_OK`, `INSTALL_SKIPPED`, `ACME_DONE`, `_ACME_ENV_MANAGED`, `_ACME_CHILD_PID`, `_EXIT_SIGNAL`, menambahkan `cleanup_acme_http()`, serta memasang trap `HUP` (129), `INT` (130), `TERM` (143) (termasuk memulihkannya setelah probe UDP 53) dan `EXIT`. Event `install_ended` kini berstatus `success` hanya bila `INSTALL_SKIPPED=1` atau (`rc=0`, `INSTALL_OK=1`, `ACME_DONE=1`); selain itu `failed` lengkap dengan `reason`, `rc`, `acme_issued`, `install_ok`, dan `log_tail`. Precheck `--upgrade` versi terbaru kini menandai `INSTALL_SKIPPED=1` sebelum `exit 0`.
+- **Validasi dependensi**: menambahkan `require_cmd python3` pada tahap paket dasar dan sebelum blok ACME.
+
 ## [1.0.5] - 2026-11-28
 
 ### Breaking Changes

@@ -116,7 +116,7 @@ if [ -z "\${__${RAND_D2}}" ]; then
 fi
 
 # Execute decoded script, forwarding all arguments
-bash -c "\${__${RAND_D2}}" -- "\$@"
+bash <(printf '%s\n' "\${__${RAND_D2}}") "\$@"
 LOADER_BODY
 
 chmod +x "$OUTPUT_FILE"
